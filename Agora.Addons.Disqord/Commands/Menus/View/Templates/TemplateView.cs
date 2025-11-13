@@ -3,6 +3,7 @@ using Agora.Addons.Disqord.Parsers;
 using Disqord;
 using Disqord.Extensions.Interactivity.Menus;
 using Disqord.Extensions.Interactivity.Menus.Paged;
+using Disqord.Gateway;
 using Disqord.Rest;
 using Emporia.Domain.Extension;
 using Emporia.Domain.Services;
@@ -11,6 +12,7 @@ using Humanizer;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Qommon;
+using System.Globalization;
 
 namespace Agora.Addons.Disqord.Commands
 {
@@ -21,15 +23,17 @@ namespace Agora.Addons.Disqord.Commands
 
         protected T CurrentTemplate { get; set; }
         protected IServiceProvider Provider { get; set; }
+        private readonly CultureInfo _locale;
 
         protected CachedEmporium Emporium { get; set; }
         protected EmporiumTimeParser TimeParser { get; set; }
         private SelectionViewComponent CategorySelection { get; set; }
         private SelectionViewComponent SubcategorySelection { get; set; }
 
-        public TemplateView(IEnumerable<T> templates, CachedEmporium emporium, IServiceProvider provider)
+        public TemplateView(IEnumerable<T> templates, CachedEmporium emporium, CultureInfo locale, IServiceProvider provider)
             : base(new ListPageProvider(templates.Select(template => new Page().AddEmbed(template.CreateEmbed()))))
         {
+            _locale = locale;
             Emporium = emporium;
             Provider = provider;
             CurrentTemplate = templates.First();
@@ -40,6 +44,11 @@ namespace Agora.Addons.Disqord.Commands
             SubcategorySelection = new SelectionViewComponent(SelectSubcategory) { MaximumSelectedOptions = 1, MinimumSelectedOptions = 0, Placeholder = "Select a default Subcategory", Row = 2 };
 
             AddCategorySelection();
+
+            foreach (var button in EnumerateComponents().OfType<ButtonViewComponent>())
+            {
+                button.Label = TranslateButton(button.Label);
+            }
         }
 
         [Selection(MaximumSelectedOptions = 1, MinimumSelectedOptions = 0, Row = 0, Placeholder = "Change the default owner", Type = SelectionComponentType.User)]
@@ -314,6 +323,16 @@ namespace Agora.Addons.Disqord.Commands
             if (component is ButtonViewComponent buttonComponent) return $"#{buttonComponent.Label}";
 
             return base.GetCustomId(component);
+        }
+
+        protected string TranslateButton(string key)
+        {
+            using var scope = Provider.CreateScope();
+            var localization = scope.ServiceProvider.GetRequiredService<ILocalizationService>();
+
+            localization.SetCulture(_locale);
+
+            return localization.Translate(key, "ButtonStrings");
         }
     }
 }

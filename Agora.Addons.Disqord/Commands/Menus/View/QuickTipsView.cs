@@ -2,12 +2,17 @@
 using Disqord;
 using Disqord.Extensions.Interactivity.Menus;
 using Disqord.Extensions.Interactivity.Menus.Paged;
+using Microsoft.Extensions.DependencyInjection;
+using System.Globalization;
 
 namespace Agora.Addons.Disqord.Commands
 {
     public class QuickTipsView : PagedViewBase
     {
-        public QuickTipsView(IEnumerable<Fact> tips)
+        private readonly CultureInfo _locale;
+        private readonly IServiceScopeFactory _scopeFactory;
+
+        public QuickTipsView(IEnumerable<Fact> tips, CultureInfo locale, IServiceScopeFactory scopeFactory)
             : base(new ListPageProvider(tips.Select(tip =>
             {
                 var embed = new LocalEmbed().WithTitle("💡 Did You Know").WithDescription(tip.Summary);
@@ -16,7 +21,15 @@ namespace Agora.Addons.Disqord.Commands
 
                 return new Page().AddEmbed(embed);
             }).ToArray()))
-        { }
+        {
+            _locale = locale;
+            _scopeFactory = scopeFactory;
+
+            foreach (var button in EnumerateComponents().OfType<ButtonViewComponent>())
+            {
+                button.Label = TranslateButton(button.Label);
+            }
+        }
 
         [Button(Label = "Back", Style = LocalButtonComponentStyle.Primary)]
         public ValueTask Previous(ButtonEventArgs e)
@@ -48,6 +61,16 @@ namespace Agora.Addons.Disqord.Commands
             if (component is ButtonViewComponent buttonComponent) return $"#{buttonComponent.Label}";
 
             return base.GetCustomId(component);
+        }
+
+        private string TranslateButton(string key)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var localization = scope.ServiceProvider.GetRequiredService<ILocalizationService>();
+
+            localization.SetCulture(_locale);
+
+            return localization.Translate(key, "ButtonStrings");
         }
     }
 }
